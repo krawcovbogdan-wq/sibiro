@@ -1,427 +1,363 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Сибиро — Мессенджер</title>
-  <script src="https://unpkg.com"></script>
-  <script src="https://cloudflare.com"></script>
-  <style>
-    :root {
-      --bg-app: #0d1b2a;
-      --bg-sidebar: #142a45;
-      --bg-chat: #0f2238;
-      --bg-panel: #1b3658;
-      --bg-hover: #234570;
-      --accent: #e88d14;
-      --msg-out: #255284;
-      --msg-in: #183252;
-      --text-main: #ffffff;
-      --text-sec: #94b4d8;
-      --border: rgba(255, 255, 255, 0.08);
-      --online: #2ec4b6;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg-app); color: var(--text-main); height: 100vh; overflow: hidden; display: flex; }
-
-    /* ЭКРАН ВХОДА */
-    .auth-overlay { position: fixed; inset: 0; background: #0d1b2a; display: flex; justify-content: center; align-items: center; z-index: 999; padding: 20px; }
-    .auth-card { background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 24px; padding: 32px; width: 100%; max-width: 400px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6); }
-    .auth-logo { width: 72px; height: 72px; margin: 0 auto 16px; background: var(--bg-app); border-radius: 20px; border: 2px solid var(--accent); display: flex; align-items: center; justify-content: center; font-size: 36px; }
-    .auth-card h1 { font-size: 24px; margin-bottom: 8px; }
-    .auth-card p { color: var(--text-sec); font-size: 14px; margin-bottom: 20px; }
-
-    input, select { width: 100%; padding: 13px 15px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-app); color: #fff; font-size: 15px; margin-bottom: 12px; outline: none; }
-    input:focus, select:focus { border-color: var(--accent); }
-    .btn { padding: 13px 18px; border: none; border-radius: 12px; font-size: 15px; font-weight: 700; cursor: pointer; background: var(--accent); color: #fff; transition: 0.15s; }
-    .btn:hover { filter: brightness(1.1); }
-    .btn-full { width: 100%; }
-    .btn-ghost { background: rgba(255,255,255,0.1); }
-
-    /* ОСНОВНОЕ ОКНО */
-    .workspace { display: flex; width: 100%; height: 100vh; }
-    .sidebar { width: 350px; background: var(--bg-sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
-    .sidebar-header { padding: 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
-    .user-pill { display: flex; align-items: center; gap: 10px; cursor: pointer; }
-    .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; flex-shrink: 0; }
-    .avatar.group-av { background: #2ec4b6; }
-    .icon-btn { width: 36px; height: 36px; border-radius: 10px; border: none; background: var(--bg-panel); color: #fff; font-size: 16px; cursor: pointer; }
-    .icon-btn:hover { background: var(--accent); }
-
-    .quick-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-    .quick-btn { padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-panel); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
-    .quick-btn:hover { border-color: var(--accent); }
-
-    .chat-list { flex: 1; overflow-y: auto; padding: 10px; }
-    .chat-item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; cursor: pointer; margin-bottom: 4px; }
-    .chat-item:hover { background: var(--bg-panel); }
-    .chat-item.active { background: var(--bg-hover); border-left: 3px solid var(--accent); }
-    .chat-info { flex: 1; min-width: 0; }
-    .chat-title { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .chat-sub { font-size: 12px; color: var(--text-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-    /* ЧАТ СПРАВА */
-    .chat-area { flex: 1; display: flex; flex-direction: column; background: var(--bg-chat); }
-    .empty-state { margin: auto; text-align: center; padding: 24px; color: var(--text-sec); }
-    .chat-header { height: 64px; padding: 0 20px; background: var(--bg-sidebar); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
-    .messages-box { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
-
-    .msg-row { display: flex; flex-direction: column; max-width: 75%; }
-    .msg-row.mine { align-self: flex-end; }
-    .msg-row.theirs { align-self: flex-start; }
-    .msg-row.channel-post { align-self: center; width: 100%; max-width: 600px; }
-    .msg-bubble { padding: 11px 15px; border-radius: 16px; background: var(--msg-in); font-size: 15px; line-height: 1.4; word-wrap: break-word; }
-    .msg-row.mine .msg-bubble { background: var(--msg-out); border-bottom-right-radius: 4px; }
-    .msg-row.channel-post .msg-bubble { background: var(--bg-sidebar); border-left: 4px solid var(--accent); }
-    .msg-author { font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 3px; }
-    .msg-time { font-size: 10px; color: rgba(255,255,255,0.55); text-align: right; margin-top: 4px; }
-    .sys-pill { align-self: center; background: var(--bg-panel); color: var(--text-sec); font-size: 12px; padding: 5px 12px; border-radius: 14px; }
-
-    .composer { padding: 12px 18px; background: var(--bg-sidebar); border-top: 1px solid var(--border); display: flex; gap: 10px; }
-    .composer input { margin-bottom: 0; flex: 1; }
-    .readonly-banner { padding: 15px; text-align: center; background: var(--bg-sidebar); color: var(--text-sec); font-size: 13px; }
-
-    /* МОДАЛКИ */
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; justify-content: center; align-items: center; z-index: 500; padding: 16px; }
-    .modal-box { background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 20px; padding: 24px; width: 100%; max-width: 380px; text-align: center; }
-    .qr-wrapper { background: #fff; padding: 14px; border-radius: 14px; display: inline-block; margin: 14px 0; }
-
-    .mobile-back { display: none; background: none; border: none; color: #fff; font-size: 20px; margin-right: 10px; cursor: pointer; }
-    @media (max-width: 768px) {
-      .sidebar { width: 100%; }
-      .chat-area { display: none; width: 100%; }
-      .workspace.chat-open .sidebar { display: none; }
-      .workspace.chat-open .chat-area { display: flex; }
-      .mobile-back { display: inline-block; }
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Сибиро</title>
+<script src="https://unpkg.com"></script>
+<script src="https://cloudflare.com"></script>
+<style>
+:root{--bg:#0d1b2a;--side:#142a45;--chat:#0f2238;--panel:#1b3658;--hov:#234570;--acc:#e88d14;--out:#255284;--in:#183252;--txt:#fff;--sec:#94b4d8;--brd:rgba(255,255,255,0.08);--on:#2ec4b6}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif}
+body{background:var(--bg);color:var(--txt);height:100vh;overflow:hidden;display:flex}
+.auth{position:fixed;inset:0;background:radial-gradient(circle at top right,#1e3f66,#0d1b2a 70%);display:flex;justify-content:center;align-items:center;z-index:99;padding:20px}
+.card{background:var(--side);border:1px solid var(--brd);border-radius:24px;padding:32px;width:100%;max-width:400px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.6)}
+.logo{width:70px;height:70px;margin:0 auto 14px;background:var(--bg);border-radius:20px;border:2px solid var(--acc);display:flex;align-items:center;justify-content:center;font-size:34px}
+input,select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--brd);background:var(--bg);color:#fff;font-size:15px;margin-bottom:12px;outline:none}
+input:focus{border-color:var(--acc)}
+.btn{padding:12px 18px;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;background:var(--acc);color:#fff}
+.btn:hover{filter:brightness(1.1)}
+.btn-full{width:100%}
+.btn-ghost{background:rgba(255,255,255,.1)}
+.ws{display:flex;width:100%;height:100vh}
+.sidebar{width:350px;background:var(--side);border-right:1px solid var(--brd);display:flex;flex-direction:column}
+.s-head{padding:16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--brd)}
+.user-pill{display:flex;align-items:center;gap:10px;cursor:pointer}
+.av{width:40px;height:40px;border-radius:50%;background:var(--acc);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex-shrink:0}
+.av.g{background:#2ec4b6}
+.ibtn{width:36px;height:36px;border-radius:10px;border:none;background:var(--panel);color:#fff;font-size:16px;cursor:pointer}
+.qbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 16px;border-bottom:1px solid var(--brd)}
+.qbtn{padding:10px;border-radius:10px;border:1px solid var(--brd);background:var(--panel);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
+.qbtn:hover{border-color:var(--acc)}
+.clist{flex:1;overflow-y:auto;padding:10px}
+.citem{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;cursor:pointer;margin-bottom:4px}
+.citem:hover{background:var(--panel)}
+.citem.active{background:var(--hov);border-left:3px solid var(--acc)}
+.cinfo{flex:1;min-width:0}
+.ctitle{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.csub{font-size:12px;color:var(--sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.carea{flex:1;display:flex;flex-direction:column;background:var(--chat)}
+.empty{margin:auto;text-align:center;padding:24px;color:var(--sec)}
+.chead{height:64px;padding:0 20px;background:var(--side);border-bottom:1px solid var(--brd);display:flex;align-items:center;justify-content:space-between}
+.mbox{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:10px}
+.mrow{display:flex;flex-direction:column;max-width:75%}
+.mrow.mine{align-self:flex-end}
+.mrow.theirs{align-self:flex-start}
+.mrow.ch{align-self:center;width:100%;max-width:600px}
+.bubble{padding:11px 15px;border-radius:16px;background:var(--in);font-size:15px;line-height:1.4;word-wrap:break-word}
+.mrow.mine .bubble{background:var(--out);border-bottom-right-radius:4px}
+.mrow.ch .bubble{background:var(--side);border-left:4px solid var(--acc)}
+.mauth{font-size:12px;font-weight:700;color:var(--acc);margin-bottom:3px}
+.mtime{font-size:10px;color:rgba(255,255,255,.55);text-align:right;margin-top:4px}
+.sys{align-self:center;background:var(--panel);color:var(--sec);font-size:12px;padding:5px 12px;border-radius:14px}
+.comp{padding:12px 18px;background:var(--side);border-top:1px solid var(--brd);display:flex;gap:10px}
+.comp input{margin-bottom:0;flex:1}
+.ro{padding:15px;text-align:center;background:var(--side);color:var(--sec);font-size:13px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;justify-content:center;align-items:center;z-index:50;padding:16px}
+.mbox-in{background:var(--side);border:1px solid var(--brd);border-radius:20px;padding:24px;width:100%;max-width:380px;text-align:center}
+.qrwrap{background:#fff;padding:14px;border-radius:14px;display:inline-block;margin:14px 0}
+.mback{display:none;background:none;border:none;color:#fff;font-size:20px;margin-right:10px;cursor:pointer}
+@media(max-width:768px){.sidebar{width:100%}.carea{display:none;width:100%}.ws.open .sidebar{display:none}.ws.open .carea{display:flex}.mback{display:inline-block}}
+</style>
 </head>
 <body>
 
-  <!-- ЭКРАН ВХОДА -->
-  <div class="auth-overlay" id="authScreen">
-    <div class="auth-card">
-      <div class="auth-logo">❄️</div>
-      <h1>Сибиро</h1>
-      <p>Группы, авторские каналы и быстрый вход по QR-коду</p>
-      <input type="text" id="regNameInput" placeholder="Введи свой ник (например, Keriti)" />
-      <button type="button" class="btn btn-full" id="startBtn">Продолжить</button>
+<div class="auth" id="authScreen">
+  <div class="card">
+    <div class="logo">❄️</div>
+    <h1 style="margin-bottom:8px">Сибиро</h1>
+    <p style="color:var(--sec);font-size:14px;margin-bottom:20px">Группы, каналы и вход по QR-коду</p>
+    <input type="text" id="regName" placeholder="Введи свой ник (например, Keriti)">
+    <button type="button" class="btn btn-full" onclick="doLogin()">Продолжить</button>
+  </div>
+</div>
+
+<div class="ws" id="ws">
+  <div class="sidebar">
+    <div class="s-head">
+      <div class="user-pill" onclick="editName()">
+        <div class="av" id="myAv">K</div>
+        <div>
+          <div style="font-weight:700;font-size:15px" id="myName">Ник</div>
+          <div style="font-size:12px;color:var(--on)">● В сети</div>
+        </div>
+      </div>
+      <button type="button" class="ibtn" onclick="openM('joinM')" title="Войти по коду">🔗</button>
     </div>
+    <div class="qbar">
+      <button type="button" class="qbtn" onclick="openCreate('group')">👥 + Группа</button>
+      <button type="button" class="qbtn" onclick="openCreate('channel')">📢 + Канал</button>
+    </div>
+    <div class="clist" id="chatList"></div>
   </div>
 
-  <!-- ОСНОВНОЙ ИНТЕРФЕЙС -->
-  <div class="workspace" id="mainWorkspace">
-    <div class="sidebar">
-      <div class="sidebar-header">
-        <div class="user-pill" id="editProfileBtn">
-          <div class="avatar" id="myAvatar">K</div>
+  <div class="carea">
+    <div class="empty" id="emptyState">
+      <div style="font-size:42px;margin-bottom:10px">❄️</div>
+      <h3 style="color:#fff;margin-bottom:6px">Добро пожаловать в Сибиро</h3>
+      <p style="font-size:14px">Создай группу или канал слева и нажми «QR-код».</p>
+    </div>
+
+    <div id="chatWrap" style="display:none;flex-direction:column;height:100%">
+      <div class="chead">
+        <div style="display:flex;align-items:center">
+          <button type="button" class="mback" onclick="closeMob()">←</button>
+          <div class="av g" id="cAv" style="margin-right:12px">Г</div>
           <div>
-            <div style="font-weight:700; font-size:15px;" id="myDisplayName">Пользователь</div>
-            <div style="font-size:12px; color:var(--online);">● В сети</div>
+            <div style="font-weight:700" id="cTitle">Название</div>
+            <div style="font-size:12px;color:var(--sec)" id="cStat">Подключение...</div>
           </div>
         </div>
-        <button type="button" class="icon-btn" id="openJoinBtn" title="Войти по коду">🔗</button>
+        <button type="button" class="btn btn-ghost" style="padding:8px 12px;font-size:13px" onclick="showQR()">📱 QR-код</button>
       </div>
-
-      <div class="quick-bar">
-        <button type="button" class="quick-btn" id="newGroupBtn">👥 + Группа</button>
-        <button type="button" class="quick-btn" id="newChannelBtn">📢 + Канал</button>
+      <div class="mbox" id="mBox"></div>
+      <div class="comp" id="compBox">
+        <input type="text" id="mInput" placeholder="Сообщение..." onkeydown="if(event.key==='Enter')sendMsg()">
+        <button type="button" class="btn" onclick="sendMsg()">➤</button>
       </div>
-
-      <div class="chat-list" id="chatList"></div>
-    </div>
-
-    <div class="chat-area">
-      <div class="empty-state" id="emptyState">
-        <div style="font-size:42px; margin-bottom:10px;">❄️</div>
-        <h3 style="color:#fff; margin-bottom:6px;">Добро пожаловать в Сибиро</h3>
-        <p style="font-size:14px;">Создай группу или канал слева и нажми «QR-код», чтобы пригласить друзей.</p>
-      </div>
-
-      <div id="activeChatWrapper" style="display:none; flex-direction:column; height:100%;">
-        <div class="chat-header">
-          <div style="display:flex; align-items:center;">
-            <button type="button" class="mobile-back" id="mobileBackBtn">←</button>
-            <div class="avatar group-av" id="chatHeaderAvatar" style="margin-right:12px;">Г</div>
-            <div>
-              <div style="font-weight:700;" id="chatHeaderTitle">Название</div>
-              <div style="font-size:12px; color:var(--text-sec);" id="chatHeaderStatus">Подключение...</div>
-            </div>
-          </div>
-          <button type="button" class="btn btn-ghost" style="padding:8px 12px; font-size:13px;" id="showQrBtn">📱 QR-код</button>
-        </div>
-
-        <div class="messages-box" id="messagesBox"></div>
-
-        <div class="composer" id="composerBox">
-          <input type="text" id="messageInput" placeholder="Написать сообщение..." />
-          <button type="button" class="btn" id="sendMsgBtn">➤</button>
-        </div>
-        <div class="readonly-banner" id="readonlyBanner" style="display:none;">
-          📢 Вы подписаны на канал. Публиковать посты может только создатель.
-        </div>
-      </div>
+      <div class="ro" id="roBox" style="display:none">📢 Вы подписчик канала. Писать может только создатель.</div>
     </div>
   </div>
+</div>
 
-  <!-- МОДАЛКА СОЗДАНИЯ -->
-  <div class="modal-backdrop" id="createModal">
-    <div class="modal-box">
-      <h3 style="margin-bottom:14px;">Создать сообщество</h3>
-      <select id="createTypeSelect">
-👥 Группа (пишут все)
-📢 Канал (пишет только админ)
+<div class="modal" id="createM">
+  <div class="mbox-in">
+    <h3 style="margin-bottom:14px">Создать</h3>
+    <select id="cType">
+      <option value="group">👥 Группа (пишут все)</option>
+      <option value="channel">📢 Канал (пишет только админ)</option>
+    </select>
+    <input type="text" id="cNameInput" placeholder="Название">
+    <div style="display:flex;gap:8px">
+      <button type="button" class="btn btn-ghost btn-full" onclick="closeM('createM')">Отмена</button>
+      <button type="button" class="btn btn-full" onclick="createRoom()">Создать</button>
+    </div>
+  </div>
+</div>
 
+<div class="modal" id="joinM">
+  <div class="mbox-in">
+    <h3 style="margin-bottom:10px">Войти по ссылке</h3>
+    <input type="text" id="jInput" placeholder="Вставь ссылку от друга">
+    <div style="display:flex;gap:8px">
+      <button type="button" class="btn btn-ghost btn-full" onclick="closeM('joinM')">Закрыть</button>
+      <button type="button" class="btn btn-full" onclick="manualJoin()">Войти</button>
+    </div>
+  </div>
+</div>
 
+<div class="modal" id="qrM" onclick="closeM('qrM')">
+  <div class="mbox-in" onclick="event.stopPropagation()">
+    <h3 id="qrTitle">Приглашение</h3>
+    <div class="qrwrap" id="qrBox"></div>
+    <input type="text" id="qrLink" readonly onclick="this.select()" style="text-align:center;font-size:12px">
+    <button type="button" class="btn btn-full" onclick="copyLink()">📋 Скопировать ссылку</button>
+  </div>
+</div>
 
-Отмена
-Создать
+<script>
+var uName = localStorage.getItem('sibiro_u') || '';
+var rooms = JSON.parse(localStorage.getItem('sibiro_r') || '[]');
+var hist = JSON.parse(localStorage.getItem('sibiro_h') || '{}');
+var cur = null, peer = null, conns = [];
 
-
-Войти по приглашению
-Вставь ссылку или код от друга
-Закрыть
-Войти
-
-
-Приглашение
-Отсканируй камерой или скопируй ссылку
-📋 Скопировать ссылку
-
-let userName = localStorage.getItem('sibiro_username') || '';
-let rooms = JSON.parse(localStorage.getItem('sibiro_rooms_list') || '[]');
-let historyMap = JSON.parse(localStorage.getItem('sibiro_msg_history') || '{}');
-let activeRoom = null;
-let peer = null;
-let connections = [];
-function initApp() {
-if (userName) {
-document.getElementById('authScreen').style.display = 'none';
-document.getElementById('myDisplayName').innerText = userName;
-document.getElementById('myAvatar').innerText = userName.charAt(0).toUpperCase();
-checkUrlInvite();
+function start() {
+  if (uName) {
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('myName').innerText = uName;
+    document.getElementById('myAv').innerText = uName.charAt(0).toUpperCase();
+    checkInvite();
+  }
+  renderList();
 }
-renderRooms();
+
+function doLogin() {
+  var v = document.getElementById('regName').value.trim();
+  if (!v) return alert('Введи ник!');
+  uName = v;
+  localStorage.setItem('sibiro_u', uName);
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('myName').innerText = uName;
+  document.getElementById('myAv').innerText = uName.charAt(0).toUpperCase();
+  checkInvite();
 }
-document.getElementById('startBtn').onclick = function() {
-const val = document.getElementById('regNameInput').value.trim();
-if (!val) return alert('Введи свой ник!');
-userName = val;
-localStorage.setItem('sibiro_username', userName);
-document.getElementById('authScreen').style.display = 'none';
-document.getElementById('myDisplayName').innerText = userName;
-document.getElementById('myAvatar').innerText = userName.charAt(0).toUpperCase();
-checkUrlInvite();
-};
-document.getElementById('editProfileBtn').onclick = function() {
-const next = prompt('Изменить никнейм:', userName);
-if (next && next.trim()) {
-userName = next.trim();
-localStorage.setItem('sibiro_username', userName);
-document.getElementById('myDisplayName').innerText = userName;
-document.getElementById('myAvatar').innerText = userName.charAt(0).toUpperCase();
+
+function editName() {
+var n = prompt('Новый ник:', uName);
+if (n && n.trim()) {
+uName = n.trim();
+localStorage.setItem('sibiro_u', uName);
+document.getElementById('myName').innerText = uName;
+document.getElementById('myAv').innerText = uName.charAt(0).toUpperCase();
 }
-};
-function openModal(id) { document.getElementById(id).style.display = 'flex'; }
-function closeModal(id) { document.getElementById(id).style.display = 'none'; }
-document.getElementById('newGroupBtn').onclick = function() {
-document.getElementById('createTypeSelect').value = 'group';
-openModal('createModal');
-};
-document.getElementById('newChannelBtn').onclick = function() {
-document.getElementById('createTypeSelect').value = 'channel';
-openModal('createModal');
-};
-document.getElementById('openJoinBtn').onclick = function() { openModal('joinModal'); };
-document.getElementById('mobileBackBtn').onclick = function() {
-document.getElementById('mainWorkspace').classList.remove('chat-open');
-};
-document.getElementById('confirmCreateBtn').onclick = function() {
-const type = document.getElementById('createTypeSelect').value;
-const title = document.getElementById('createTitleInput').value.trim();
+}
+function openM(id) { document.getElementById(id).style.display = 'flex'; }
+function closeM(id) { document.getElementById(id).style.display = 'none'; }
+function openCreate(t) { document.getElementById('cType').value = t; openM('createM'); }
+function closeMob() { document.getElementById('ws').classList.remove('open'); }
+function createRoom() {
+var t = document.getElementById('cType').value;
+var title = document.getElementById('cNameInput').value.trim();
 if (!title) return alert('Введи название!');
-const room = {
-id: 'sibiro-' + type + '-' + Math.random().toString(36).substring(2, 9),
-title: title,
-type: type,
-isAdmin: true
-};
-rooms.unshift(room);
-localStorage.setItem('sibiro_rooms_list', JSON.stringify(rooms));
-document.getElementById('createTitleInput').value = '';
-closeModal('createModal');
-renderRooms();
-openRoom(room);
-};
-function checkUrlInvite() {
-const token = new URLSearchParams(window.location.search).get('join');
-if (token) {
-joinByToken(token);
-window.history.replaceState({}, '', window.location.pathname);
+var r = { id: 'sib-' + t + '-' + Math.random().toString(36).slice(2, 9), title: title, type: t, admin: true };
+rooms.unshift(r);
+localStorage.setItem('sibiro_r', JSON.stringify(rooms));
+document.getElementById('cNameInput').value = '';
+closeM('createM');
+renderList();
+openRoom(r);
+}
+function checkInvite() {
+var tk = new URLSearchParams(location.search).get('join');
+if (tk) {
+joinToken(tk);
+history.replaceState({}, '', location.pathname);
 }
 }
-document.getElementById('confirmJoinBtn').onclick = function() {
-let val = document.getElementById('joinRawInput').value.trim();
-if (!val) return;
-if (val.includes('?join=')) val = val.split('?join=')[1];
-joinByToken(val);
-document.getElementById('joinRawInput').value = '';
-closeModal('joinModal');
-};
-function joinByToken(token) {
+function manualJoin() {
+var v = document.getElementById('jInput').value.trim();
+if (!v) return;
+if (v.indexOf('?join=') !== -1) v = v.split('?join=')[1];
+joinToken(v);
+document.getElementById('jInput').value = '';
+closeM('joinM');
+}
+function joinToken(tk) {
 try {
-const data = JSON.parse(decodeURIComponent(atob(token)));
-let found = rooms.find(r => r.id === data.id);
-if (!found) {
-found = { id: data.id, title: data.title, type: data.type, isAdmin: false };
-rooms.unshift(found);
-localStorage.setItem('sibiro_rooms_list', JSON.stringify(rooms));
-renderRooms();
+var d = JSON.parse(decodeURIComponent(atob(tk)));
+var f = rooms.find(function(x) { return x.id === d.id; });
+if (!f) {
+f = { id: d.id, title: d.title, type: d.type, admin: false };
+rooms.unshift(f);
+localStorage.setItem('sibiro_r', JSON.stringify(rooms));
+renderList();
 }
-openRoom(found);
-} catch (e) {
-alert('Неверная ссылка приглашения');
+openRoom(f);
+} catch (e) { alert('Неверная ссылка'); }
 }
-}
-function renderRooms() {
-const list = document.getElementById('chatList');
-list.innerHTML = '';
+function renderList() {
+var el = document.getElementById('chatList');
+el.innerHTML = '';
 if (!rooms.length) {
-list.innerHTML = 'Нажми «+ Группа» или «+ Канал» выше';
+el.innerHTML = 'Нажми «+ Группа» или «+ Канал»';
 return;
 }
-rooms.forEach(r => {
-const el = document.createElement('div');
-el.className = 'chat-item' + (activeRoom && activeRoom.id === r.id ? ' active' : '');
-const msgs = historyMap[r.id] || [];
-const preview = msgs.length ? msgs[msgs.length - 1].text : (r.type === 'channel' ? '📢 Канал' : '👥 Группа');
-el.innerHTML = <div class="avatar ${r.type === 'group' ? 'group-av' : ''}">${r.title.charAt(0).toUpperCase()}</div> <div class="chat-info"> <div class="chat-title">${r.title}</div> <div class="chat-sub">${preview}</div> </div>;
-el.onclick = () => openRoom(r);
-list.appendChild(el);
+rooms.forEach(function(r) {
+var d = document.createElement('div');
+d.className = 'citem' + (cur && cur.id === r.id ? ' active' : '');
+var ms = hist[r.id] || [];
+var prev = ms.length ? ms[ms.length - 1].text : (r.type === 'channel' ? '📢 Канал' : '👥 Группа');
+d.innerHTML = '' + r.title.charAt(0).toUpperCase() + '' +
+'' + r.title + '' + prev + '';
+d.onclick = function() { openRoom(r); };
+el.appendChild(d);
 });
 }
-function openRoom(room) {
-activeRoom = room;
-connections = [];
+function openRoom(r) {
+cur = r; conns = [];
 if (peer) peer.destroy();
-renderRooms();
+renderList();
 document.getElementById('emptyState').style.display = 'none';
-document.getElementById('activeChatWrapper').style.display = 'flex';
-document.getElementById('mainWorkspace').classList.add('chat-open');
-document.getElementById('chatHeaderTitle').innerText = room.title;
-document.getElementById('chatHeaderAvatar').innerText = room.title.charAt(0).toUpperCase();
-document.getElementById('chatHeaderAvatar').className = 'avatar ' + (room.type === 'group' ? 'group-av' : '');
-const canWrite = room.type === 'group' || room.isAdmin;
-document.getElementById('composerBox').style.display = canWrite ? 'flex' : 'none';
-document.getElementById('readonlyBanner').style.display = canWrite ? 'none' : 'block';
-const box = document.getElementById('messagesBox');
+document.getElementById('chatWrap').style.display = 'flex';
+document.getElementById('ws').classList.add('open');
+document.getElementById('cTitle').innerText = r.title;
+document.getElementById('cAv').innerText = r.title.charAt(0).toUpperCase();
+document.getElementById('cAv').className = 'av ' + (r.type === 'group' ? 'g' : '');
+var can = r.type === 'group' || r.admin;
+document.getElementById('compBox').style.display = can ? 'flex' : 'none';
+document.getElementById('roBox').style.display = can ? 'none' : 'block';
+var box = document.getElementById('mBox');
 box.innerHTML = '';
-(historyMap[room.id] || []).forEach(m => drawMsg(m, false));
+(hist[r.id] || []).forEach(function(m) { drawMsg(m, false); });
 if (typeof Peer === 'undefined') {
-document.getElementById('chatHeaderStatus').innerText = 'Локальный режим';
+document.getElementById('cStat').innerText = 'Локальный режим';
 return;
 }
-if (room.isAdmin) {
-document.getElementById('chatHeaderStatus').innerText = 'Создание канала связи...';
-peer = new Peer(room.id);
-peer.on('open', () => {
-document.getElementById('chatHeaderStatus').innerText = 'В сети • Вы создатель';
+if (r.admin) {
+document.getElementById('cStat').innerText = 'Запуск...';
+peer = new Peer(r.id);
+peer.on('open', function() {
+document.getElementById('cStat').innerText = 'В сети • Вы админ';
 drawSys('Нажми «QR-код» справа вверху, чтобы пригласить друзей');
 });
-peer.on('connection', conn => setupConn(conn));
+peer.on('connection', bindConn);
 } else {
-document.getElementById('chatHeaderStatus').innerText = 'Подключение к создателю...';
+document.getElementById('cStat').innerText = 'Подключение...';
 peer = new Peer();
-peer.on('open', () => {
-const conn = peer.connect(room.id);
-setupConn(conn);
-});
+peer.on('open', function() { bindConn(peer.connect(r.id)); });
 }
 }
-function setupConn(conn) {
-conn.on('open', () => {
-connections.push(conn);
-document.getElementById('chatHeaderStatus').innerText = 'В сети • Соединение установлено';
+function bindConn(c) {
+c.on('open', function() {
+conns.push(c);
+document.getElementById('cStat').innerText = 'В сети • Соединение установлено';
 drawSys('Участник подключился');
-if (activeRoom.isAdmin && historyMap[activeRoom.id]) {
-conn.send({ sync: true, items: historyMap[activeRoom.id].slice(-20) });
-}
-conn.on('data', data => {
-if (data.sync && data.items) {
-historyMap[activeRoom.id] = data.items;
-localStorage.setItem('sibiro_msg_history', JSON.stringify(historyMap));
-document.getElementById('messagesBox').innerHTML = '';
-data.items.forEach(i => drawMsg(i, false));
+if (cur.admin && hist[cur.id]) c.send({ sync: true, items: hist[cur.id].slice(-20) });
+c.on('data', function(d) {
+if (d.sync && d.items) {
+hist[cur.id] = d.items;
+localStorage.setItem('sibiro_h', JSON.stringify(hist));
+document.getElementById('mBox').innerHTML = '';
+d.items.forEach(function(i) { drawMsg(i, false); });
 return;
 }
-if (activeRoom.type === 'channel' && !data.fromAdmin) return;
-saveAndDraw(data);
-if (activeRoom.isAdmin) {
-connections.forEach(c => { if (c !== conn && c.open) c.send(data); });
-}
+if (cur.type === 'channel' && !d.admin) return;
+saveMsg(d);
+if (cur.admin) conns.forEach(function(x) { if (x !== c && x.open) x.send(d); });
 });
 });
 }
 function sendMsg() {
-const inp = document.getElementById('messageInput');
-const text = inp.value.trim();
-if (!text || !activeRoom) return;
-const isChannel = activeRoom.type === 'channel';
-const now = new Date();
-const time = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-const msg = {
-sender: isChannel ? activeRoom.title : userName,
-text: text,
-time: time,
-fromAdmin: activeRoom.isAdmin,
-isChannel: isChannel
-};
-saveAndDraw(msg);
-connections.forEach(c => { if (c.open) c.send(msg); });
+var inp = document.getElementById('mInput');
+var txt = inp.value.trim();
+if (!txt || !cur) return;
+var isCh = cur.type === 'channel';
+var now = new Date();
+var tm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+var m = { sender: isCh ? cur.title : uName, text: txt, time: tm, admin: cur.admin, ch: isCh };
+saveMsg(m);
+conns.forEach(function(x) { if (x.open) x.send(m); });
 inp.value = '';
 }
-document.getElementById('sendMsgBtn').onclick = sendMsg;
-document.getElementById('messageInput').onkeypress = e => { if (e.key === 'Enter') sendMsg(); };
-function saveAndDraw(msg) {
-if (!historyMap[activeRoom.id]) historyMap[activeRoom.id] = [];
-historyMap[activeRoom.id].push(msg);
-localStorage.setItem('sibiro_msg_history', JSON.stringify(historyMap));
-drawMsg(msg, true);
-renderRooms();
+function saveMsg(m) {
+if (!hist[cur.id]) hist[cur.id] = [];
+hist[cur.id].push(m);
+localStorage.setItem('sibiro_h', JSON.stringify(hist));
+drawMsg(m, true);
+renderList();
 }
-function drawMsg(msg, scroll) {
-const box = document.getElementById('messagesBox');
-const row = document.createElement('div');
-const mine = msg.sender === userName && !msg.isChannel;
-row.className = 'msg-row ' + (msg.isChannel ? 'channel-post' : (mine ? 'mine' : 'theirs'));
-row.innerHTML = <div class="msg-bubble"> <div class="msg-author">${msg.sender}</div> <div>${msg.text}</div> <div class="msg-time">${msg.time}</div> </div>;
+function drawMsg(m, scr) {
+var box = document.getElementById('mBox');
+var row = document.createElement('div');
+var mine = m.sender === uName && !m.ch;
+row.className = 'mrow ' + (m.ch ? 'ch' : (mine ? 'mine' : 'theirs'));
+row.innerHTML = '' + m.sender + '' + m.text + '' + m.time + '';
 box.appendChild(row);
-if (scroll) box.scrollTop = box.scrollHeight;
+if (scr) box.scrollTop = box.scrollHeight;
 }
-function drawSys(text) {
-const box = document.getElementById('messagesBox');
-const el = document.createElement('div');
-el.className = 'sys-pill';
-el.innerText = text;
-box.appendChild(el);
+function drawSys(t) {
+var el = document.createElement('div');
+el.className = 'sys';
+el.innerText = t;
+document.getElementById('mBox').appendChild(el);
 }
-document.getElementById('showQrBtn').onclick = function() {
-if (!activeRoom) return;
-document.getElementById('qrRoomTitle').innerText = activeRoom.title;
-const token = btoa(encodeURIComponent(JSON.stringify({ id: activeRoom.id, title: activeRoom.title, type: activeRoom.type })));
-const url = window.location.origin + window.location.pathname + '?join=' + token;
-document.getElementById('inviteLinkField').value = url;
-const qrBox = document.getElementById('qrCanvasBox');
-qrBox.innerHTML = '';
-if (typeof QRCode !== 'undefined') {
-new QRCode(qrBox, { text: url, width: 190, height: 190 });
+function showQR() {
+if (!cur) return;
+document.getElementById('qrTitle').innerText = cur.title;
+var tk = btoa(encodeURIComponent(JSON.stringify({ id: cur.id, title: cur.title, type: cur.type })));
+var url = location.origin + location.pathname + '?join=' + tk;
+document.getElementById('qrLink').value = url;
+var qb = document.getElementById('qrBox');
+qb.innerHTML = '';
+if (typeof QRCode !== 'undefined') new QRCode(qb, { text: url, width: 190, height: 190 });
+openM('qrM');
 }
-openModal('qrModal');
-};
-document.getElementById('copyLinkBtn').onclick = function() {
-const f = document.getElementById('inviteLinkField');
+function copyLink() {
+var f = document.getElementById('qrLink');
 f.select();
 navigator.clipboard.writeText(f.value);
 alert('Ссылка скопирована!');
-};
-initApp();
+}
+start();
+
+
